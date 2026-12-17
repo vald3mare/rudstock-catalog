@@ -7,17 +7,19 @@
 # (это заодно и проверка удаления), а cleanup в trap добирает остатки,
 # если скрипт прервали (Ctrl+C) раньше.
 #
-# Запуск:
-#   catalog/scripts/smoke.sh                     # из корня репозитория, сервер на localhost:8081
-#   scripts/smoke.sh                             # то же из папки catalog/
-#   API=localhost:8082 catalog/scripts/smoke.sh  # другой адрес
+# Перед запуском передайте ADMIN_ACCESS_TOKEN с ролью admin из rudstock-auth.
+# CUSTOMER_ACCESS_TOKEN позволяет дополнительно проверить отказ пользователю с ролью customer.
+# API по умолчанию указывает на localhost:8081.
 #
 # Код выхода: 0 если всё прошло, 1 если хоть одна проверка упала.
 
 API=${API:-localhost:8081}
 J='Content-Type: application/json'
-# заголовок заглушки авторизации (middleware/auth): без него /admin/* отвечает 401
-TOKEN='X-Debug-Token: dev'
+if [[ -z ${ADMIN_ACCESS_TOKEN:-} ]]; then
+  printf '%s\n' 'ADMIN_ACCESS_TOKEN must contain an access token with the admin role' >&2
+  exit 1
+fi
+TOKEN="Authorization: Bearer $ADMIN_ACCESS_TOKEN"
 pass=0
 fail=0
 
@@ -28,7 +30,7 @@ for _ in $(seq 1 30); do
 done
 
 # check <название> <ожидаемый код> <подстрока тела или -> <аргументы curl...>
-# Шлёт запрос с тестовым токеном: публичным ручкам он не мешает, админским нужен.
+# Шлёт запрос с access-токеном администратора.
 # Тело последнего ответа остаётся в LAST_BODY, из него достаём созданные id.
 check() {
   run_check "$@" -H "$TOKEN"
@@ -167,7 +169,11 @@ check_anon "delete category" 401 unauthorized -X DELETE "$API/admin/categories/$
 check_anon "create card" 401 unauthorized -X POST "$API/admin/cards" -H "$J" -d "{\"category_id\":$CAT,\"title\":\"x\",\"price\":1}"
 check_anon "update card" 401 unauthorized -X PATCH "$API/admin/cards/$CARD" -H "$J" -d '{"price":1}'
 check_anon "delete card" 401 unauthorized -X DELETE "$API/admin/cards/$CARD"
-check_anon "wrong token" 401 unauthorized -X DELETE "$API/admin/cards/$CARD" -H 'X-Debug-Token: nope'
+check_anon "invalid access token" 401 invalid-token -X DELETE "$API/admin/cards/$CARD" -H 'Authorization: Bearer invalid'
+if [[ -n ${CUSTOMER_ACCESS_TOKEN:-} ]]; then
+  check_anon "customer cannot delete card" 403 forbidden -X DELETE "$API/admin/cards/$CARD" \
+    -H "Authorization: Bearer $CUSTOMER_ACCESS_TOKEN"
+fi
 # 401 должен прийти до поиска маршрута: несуществующий админский путь не должен выдавать, что его нет
 check_anon "unknown admin path" 401 unauthorized "$API/admin/nope"
 # отказ ничего не изменил: карточка на месте, цена прежняя, категория не переименована

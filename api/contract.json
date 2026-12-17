@@ -1,4 +1,13 @@
 {
+  "admin_access": {
+    "role": "admin",
+    "verification": "GET /auth/verify",
+    "errors": {
+      "401": ["unauthorized", "invalid-token", "token-expired"],
+      "403": ["forbidden"],
+      "503": ["auth-unavailable"]
+    }
+  },
   "public": {
     "GET /categories": {
       "status": "done",

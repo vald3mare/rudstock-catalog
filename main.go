@@ -69,7 +69,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	a := app.NewApp(pool, conf.DebugToken)
+	a, err := app.NewApp(pool, conf.AuthURL)
+	if err != nil {
+		slog.Error("create app", "error", err)
+		os.Exit(1)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", Health)

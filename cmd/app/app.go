@@ -8,6 +8,7 @@ import (
 	"github.com/vald3mare/Rudstock/catalog/internal/controllers"
 	cardCtrl "github.com/vald3mare/Rudstock/catalog/internal/controllers/card"
 	categoryCtrl "github.com/vald3mare/Rudstock/catalog/internal/controllers/category"
+	"github.com/vald3mare/Rudstock/catalog/internal/infrastructure/middleware/auth"
 	cardRepo "github.com/vald3mare/Rudstock/catalog/internal/repositories/card"
 	categoryRepo "github.com/vald3mare/Rudstock/catalog/internal/repositories/category"
 	cardsvc "github.com/vald3mare/Rudstock/catalog/internal/services/card"
@@ -21,7 +22,12 @@ type App struct {
 
 // NewApp собирает слои снизу вверх: репозитории -> сервисы -> хендлеры -> роутер.
 // Пул один на все репозитории: отдельный пул на каждый означал бы лишние соединения к Postgres.
-func NewApp(pool *pgxpool.Pool, debugToken string) *App {
+func NewApp(pool *pgxpool.Pool, authURL string) (*App, error) {
+	authClient, err := auth.NewClient(authURL)
+	if err != nil {
+		return nil, err
+	}
+
 	cardRepo := cardRepo.NewCardRepo(pool)
 	categoryRepo := categoryRepo.NewCategoryRepo(pool)
 
@@ -35,6 +41,6 @@ func NewApp(pool *pgxpool.Pool, debugToken string) *App {
 	adminCategories := categoryCtrl.NewAdminCategoryHandler(categoryService)
 
 	return &App{
-		Router: controllers.NewRouter(publicCards, adminCards, publicCategories, adminCategories, debugToken),
-	}
+		Router: controllers.NewRouter(publicCards, adminCards, publicCategories, adminCategories, authClient.RequireAdmin),
+	}, nil
 }

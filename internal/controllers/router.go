@@ -5,7 +5,6 @@ import (
 
 	"github.com/vald3mare/Rudstock/catalog/internal/controllers/card"
 	"github.com/vald3mare/Rudstock/catalog/internal/controllers/category"
-	"github.com/vald3mare/Rudstock/catalog/internal/infrastructure/middleware/auth"
 )
 
 func NewRouter(
@@ -13,7 +12,7 @@ func NewRouter(
 	adminCards *card.AdminCardHandler,
 	publicCategories *category.PublicCategoryHandler,
 	adminCategories *category.AdminCategoryHandler,
-	debugToken string,
+	requireAdmin func(http.Handler) http.Handler,
 ) http.Handler {
 	mux := http.NewServeMux()
 	adminMux := http.NewServeMux()
@@ -33,7 +32,7 @@ func NewRouter(
 
 	// всё под /admin/ сначала проходит авторизацию, потом ищет маршрут в adminMux;
 	// пути в adminMux полные, поэтому StripPrefix не нужен. Публичные ручки без неё
-	mux.Handle("/admin/", auth.Middleware(debugToken, adminMux))
+	mux.Handle("/admin/", requireAdmin(adminMux))
 
 	return mux
 }
